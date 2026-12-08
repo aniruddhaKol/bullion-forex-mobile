@@ -2,7 +2,7 @@
 
 Android Indian bullion and forex rates with a home-screen widget by **Aniruddha DuttaChowdhury** · **ADChowdhury**.
 
-**Latest source version:** 1.0.6 · **Application ID:** `com.bullionforex.app`
+**Latest source version:** 1.0.7 (not yet released) · **Application ID:** `com.bullionforex.app`
 
 [Latest published APK](https://github.com/aniruddhaKol/bullion-forex-mobile/releases/latest) · [v1.0.6 release notes](docs/releases/v1.0.6.md)
 
@@ -40,11 +40,11 @@ Actual v1.0.6 screens captured on the Android emulator with **live rates** of 8 
 
 ### 🏠 Home-screen widget
 - 🖼️ Resizable widget with the full ornate frame at every size, centred and transparent outside the frame.
-- 🔄 Refreshes itself every 30 minutes; tap it to open the app.
+- 🔄 Refreshes itself once a day (every 30 minutes up to 1.0.6); tap it to open the app.
 
 ### ⚡ Refresh
 - ⬇️ Pull down anywhere to refresh; smoke covers the app while rates load.
-- 🕘 Rates reload only when the last load is over 10 minutes old; trend history is kept on the phone for 24 hours.
+- 🕘 Rates reload automatically only when the last load is over 24 hours old (10 minutes up to 1.0.6); pull down to reload any time. Trend history is kept on the phone for 24 hours.
 - 📴 Saved rates stay visible offline, with a "Last updated" time at the bottom.
 
 ### 🎨 Look and feel
@@ -53,9 +53,9 @@ Actual v1.0.6 screens captured on the Android emulator with **live rates** of 8 
 
 ## Source and build
 
-- `versions/v106/`: Java WebView shell and widget (`src/`), the dashboard and trends UI (`assets/`), Android resources (`res/`) and the page-background generator (`tools/`). Earlier versions are preserved under `versions/v103` … `versions/v105`; screenshots are under `previews/`.
-- `versions/v106/supabase/`: the `bullion-forex` Edge Function that collects and caches the rates, and the table schema.
-- Build with `./versions/v106/build.ps1` using Android SDK platform 36/build-tools 36.0.0 and a compatible JDK (`JAVA_HOME`, `ANDROID_HOME`). Signing uses the `SIGNING_KEYSTORE`, `SIGNING_ALIAS`, `SIGNING_STORE_PASSWORD` and `SIGNING_KEY_PASSWORD` environment variables; keep the original signing key for compatible updates. Signing keys and service keys are not committed.
+- `versions/v107/`: Java WebView shell and widget (`src/`), the dashboard and trends UI (`assets/`), Android resources (`res/`) and the page-background generator (`tools/`). Earlier versions are preserved under `versions/v103` … `versions/v106`; screenshots are under `previews/`.
+- `versions/v107/supabase/`: the `bullion-forex` Edge Function that collects and caches the rates, and the table schema.
+- Build with `./versions/v107/build.ps1` using Android SDK platform 36/build-tools 36.0.0 and a compatible JDK (`JAVA_HOME`, `ANDROID_HOME`). Signing uses the `SIGNING_KEYSTORE`, `SIGNING_ALIAS`, `SIGNING_STORE_PASSWORD` and `SIGNING_KEY_PASSWORD` environment variables; keep the original signing key for compatible updates. Signing keys and service keys are not committed.
 
 ## Attribution
 
