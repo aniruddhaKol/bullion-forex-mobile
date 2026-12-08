@@ -1,38 +1,65 @@
 # Bullion Forex Mobile
 
-Android application showing Indian bullion (IBJA gold, silver, platinum) and forex rates in INR, with a home-screen widget and trends. Current version: 1.0.6.
+Android Indian bullion and forex rates with a home-screen widget by **Aniruddha DuttaChowdhury** · **ADChowdhury**.
 
-[Download APK](https://github.com/aniruddhaKol/bullion-forex-mobile/releases/latest)
+**Latest source version:** 1.0.6 · **Application ID:** `com.bullionforex.app`
 
-<img src="previews/v106/App-v1.0.6.png" alt="Bullion Forex dashboard" width="240"> <img src="previews/v106/Trends-v1.0.6.png" alt="Bullion Forex trends" width="240"> <img src="previews/v106/Widget-home-v1.0.6.png" alt="Bullion Forex widget" width="240">
+[Latest published APK](https://github.com/aniruddhaKol/bullion-forex-mobile/releases/latest) · [v1.0.6 release notes](docs/releases/v1.0.6.md)
 
-## What's new in 1.0.6
+Bullion Forex shows India's benchmark gold, silver and platinum rates from IBJA and the rupee rates of the US dollar, euro and pound on one ornate dashboard and a resizable home-screen widget. Tap any rate to see its daily, weekly, monthly or yearly trend.
 
-- All rates come from one Supabase edge function (`versions/v106/supabase`): IBJA official rates for gold, silver and platinum, ECB reference forex via Frankfurter. Upstream failures are reported as error codes shown in the app.
-- Trends: tap any rate for Daily (15 days), Weekly, Monthly and Yearly (closing rate of the last 6 weeks / months / years), with change, high and low.
-- Full-screen themed layout, pull to refresh, loading smoke, tap glow with haptic tick, "Last updated" line.
-- Widget refreshes itself and its frame is centered; rates reload only when the last load is over 10 minutes old.
+## Screenshots
 
-## Layout
+Actual v1.0.6 screens captured on the Android emulator with **live rates** of 8 December 2026. Select an image to see it at full resolution.
 
-- `versions/v103` … `versions/v106`: preserved version source, resources and build scripts. Latest source is `versions/v106`; only the current signed APK is kept in the repository; release APKs are published on the Releases page.
-- `versions/v106/supabase`: the rates edge function (`functions/bullion-forex`) and table schema (`schema.sql`).
-- `previews/`: widget renders and screenshots grouped by version.
+| Dashboard | Home-screen widget |
+| --- | --- |
+| <img src="previews/v106/App-v1.0.6.png" alt="Dashboard with gold, silver, platinum and USD, EUR, GBP rates and the last-updated line" width="300"> | <img src="previews/v106/Widget-home-v1.0.6.png" alt="Home-screen widget showing the same rates in the ornate frame" width="300"> |
 
-## Build
+| Trends · Monthly | Trends · item picker |
+| --- | --- |
+| <img src="previews/v106/Trends-v1.0.6.png" alt="Gold monthly trend with change since August, high and low" width="300"> | <img src="previews/v106/Trends-picker-v1.0.6.png" alt="Trends item picker listing gold, silver, platinum and the three currencies" width="300"> |
 
-Requires Android SDK platform 36, build-tools 36.0.0 and a compatible JDK. Set `JAVA_HOME` and `ANDROID_HOME` locally. Signing configuration comes from environment variables: `SIGNING_KEYSTORE`, `SIGNING_ALIAS`, `SIGNING_STORE_PASSWORD` and `SIGNING_KEY_PASSWORD`. Use the original signing key for compatible updates. Keys and credentials are excluded from the repository. Run:
+| Refreshing | Trends · Daily |
+| --- | --- |
+| <img src="previews/v106/Refreshing-v1.0.6.png" alt="Loading smoke over the dashboard while rates refresh" width="300"> | <img src="previews/v106/Trends-daily-v1.0.6.png" alt="Platinum daily trend with change, high and low" width="300"> |
 
-```powershell
-./versions/v106/build.ps1
-```
+## Features
 
-## Application identity
+### 💰 Rates
+- 🥇 Gold 24K (999) per 10 g, 🥈 silver 999 per 100 g and 💎 platinum 999 per 10 g from IBJA's published AM and PM rates, in Indian rupees.
+- 💱 1 US dollar, euro and pound sterling in rupees from ECB reference rates.
+- 🇮🇳 Indian rates only; platinum falls back to an international estimate, marked ≈₹, only when IBJA has no rate.
+- ⚠️ When a source is unavailable, a short error code (for example `E101`) appears in the date band and in place of a missing value.
 
-Existing versions retain `com.bullionforex.app`. The intended identifier for a future migration is `app.adc.bullionforex`; changing to it creates a separate installed app and is not an in-place upgrade. No identifier migration is performed here.
+### 📈 Trends
+- 👆 Tap any rate for its trend; the tapped figure glows gold with a light haptic tick.
+- 📅 **Daily** (last 15 days), **Weekly**, **Monthly** and **Yearly** (closing rate of each of the last 6 periods).
+- 🔀 Switch between all six rates from the item picker.
+- 📊 Change since the first point, and high and low over every daily rate in the span.
 
-Original APKs are preserved unchanged. The existing signed APK is available from the Releases page. Third-party font and data-provider notices remain with the source.
+### 🏠 Home-screen widget
+- 🖼️ Resizable widget with the full ornate frame at every size, centred and transparent outside the frame.
+- 🔄 Refreshes itself every 30 minutes; tap it to open the app.
 
+### ⚡ Refresh
+- ⬇️ Pull down anywhere to refresh; smoke covers the app while rates load.
+- 🕘 Rates reload only when the last load is over 10 minutes old; trend history is kept on the phone for 24 hours.
+- 📴 Saved rates stay visible offline, with a "Last updated" time at the bottom.
+
+### 🎨 Look and feel
+- 👑 Ornate gold dashboard on a teal damask background with gold ribbons and flourishes.
+- 📱 Android 8 and later; the phone's status and navigation bars stay untouched.
+
+## Source and build
+
+- `versions/v106/`: Java WebView shell and widget (`src/`), the dashboard and trends UI (`assets/`), Android resources (`res/`) and the page-background generator (`tools/`). Earlier versions are preserved under `versions/v103` … `versions/v105`; screenshots are under `previews/`.
+- `versions/v106/supabase/`: the `bullion-forex` Edge Function that collects and caches the rates, and the table schema.
+- Build with `./versions/v106/build.ps1` using Android SDK platform 36/build-tools 36.0.0 and a compatible JDK (`JAVA_HOME`, `ANDROID_HOME`). Signing uses the `SIGNING_KEYSTORE`, `SIGNING_ALIAS`, `SIGNING_STORE_PASSWORD` and `SIGNING_KEY_PASSWORD` environment variables; keep the original signing key for compatible updates. Signing keys and service keys are not committed.
+
+## Attribution
+
+Rates are from the [India Bullion and Jewellers Association](https://www.ibjarates.com/) (gold, silver, platinum), ECB reference rates via [Frankfurter](https://www.frankfurter.dev/) (forex) and, as a platinum fallback only, [Gold API](https://api.gold-api.com/). Provider names identify the data sources; they belong to their respective owners and do not imply endorsement. See [third-party notices](THIRD-PARTY-NOTICES.md) for provenance and remaining permissions.
 
 ## License
 
