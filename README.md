@@ -2,15 +2,15 @@
 
 Android Indian bullion and forex rates with a home-screen widget by **Aniruddha DuttaChowdhury** · **ADChowdhury**.
 
-**Latest source version:** 1.0.7 (not yet released) · **Application ID:** `com.bullionforex.app`
+**Latest source version:** 1.0.7 · **Application ID:** `com.bullionforex.app`
 
-[Latest published APK](https://github.com/aniruddhaKol/bullion-forex-mobile/releases/latest) · [v1.0.6 release notes](docs/releases/v1.0.6.md)
+[Latest published APK](https://github.com/aniruddhaKol/bullion-forex-mobile/releases/latest) · [v1.0.7 release notes](docs/releases/v1.0.7.md)
 
 Bullion Forex shows India's benchmark gold, silver and platinum rates from IBJA and the rupee rates of the US dollar, euro and pound on one ornate dashboard and a resizable home-screen widget. Tap any rate to see its daily, weekly, monthly or yearly trend.
 
 ## Screenshots
 
-Actual v1.0.6 screens captured on the Android emulator with **live rates** of 8 December 2026. Select an image to see it at full resolution.
+Actual v1.0.7 (Trends) and v1.0.6 (dashboard, widget, refreshing) screens captured on the Android emulator with **live rates** of 8 December 2026. Select an image to see it at full resolution.
 
 | Dashboard | Home-screen widget |
 | --- | --- |
@@ -18,11 +18,11 @@ Actual v1.0.6 screens captured on the Android emulator with **live rates** of 8 
 
 | Trends · Monthly | Trends · item picker |
 | --- | --- |
-| <img src="previews/v106/Trends-v1.0.6.png" alt="Gold monthly trend with change since August, high and low" width="300"> | <img src="previews/v106/Trends-picker-v1.0.6.png" alt="Trends item picker listing gold, silver, platinum and the three currencies" width="300"> |
+| <img src="previews/v107/Trends-v1.0.7.png" alt="Gold monthly trend with change since August, high and low" width="300"> | <img src="previews/v107/Trends-picker-v1.0.7.png" alt="Trends item picker listing gold, silver, platinum and the three currencies" width="300"> |
 
 | Refreshing | Trends · Daily |
 | --- | --- |
-| <img src="previews/v106/Refreshing-v1.0.6.png" alt="Loading smoke over the dashboard while rates refresh" width="300"> | <img src="previews/v106/Trends-daily-v1.0.6.png" alt="Platinum daily trend with change, high and low" width="300"> |
+| <img src="previews/v106/Refreshing-v1.0.6.png" alt="Loading smoke over the dashboard while rates refresh" width="300"> | <img src="previews/v107/Trends-daily-v1.0.7.png" alt="Gold daily trend with change, high and low" width="300"> |
 
 ## Features
 
@@ -49,7 +49,7 @@ Actual v1.0.6 screens captured on the Android emulator with **live rates** of 8 
 
 ### 🎨 Look and feel
 - 👑 Ornate gold dashboard on a teal damask background with gold ribbons and flourishes.
-- 📱 Android 8 and later; the phone's status and navigation bars stay untouched.
+- 📱 Android 8 and later, portrait only; the phone's status and navigation bars stay untouched.
 
 ## Source and build
 

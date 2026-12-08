@@ -1,4 +1,4 @@
-# Bullion Forex 1.0.7 (not built yet)
+# Bullion Forex 1.0.7
 
 Source for the next release. Same package and signing key as 1.0.6.
 
@@ -42,5 +42,7 @@ Errors: `bullion_forex_errors` keeps one row per distinct (source, code); repeat
 - Loading (1.0.6): rates reloaded when the last load was over 10 minutes old; 1.0.7 changes this to 24 hours. Trend history is saved on the phone and refetched after 24 hours; today's point comes from the dashboard rate.
 - Widget frame centered on its visible edges (was 1 px off).
 - Removed unused rates.js and rate-cache.js; build script finds the SDK via ANDROID_HOME.
+- Trends: shorter chart (about 70% of its width), panel sized to its content and centred; golden trends icon (assets/trend-icon.png from tools/make-trend-icon.py).
+- Portrait only (phones; Android 16 ignores the lock on tablets and unfolded foldables).
 
 Sources: Indian Bullion and Jewellers Association (IBJA, ibjarates.com), Gold API (gold-api.com), Frankfurter (frankfurter.dev).
