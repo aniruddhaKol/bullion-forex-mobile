@@ -1,22 +1,30 @@
 # Bullion Forex Mobile
 
-Android application. Current version: 1.0.5.
+Android application showing Indian bullion (IBJA gold, silver, platinum) and forex rates in INR, with a home-screen widget and trends. Current version: 1.0.6.
 
-[Download APK](https://github.com/aniruddhaKol/bullion-forex-mobile/releases/tag/v1.0.5)
+[Download APK](https://github.com/aniruddhaKol/bullion-forex-mobile/releases/latest)
 
-<img src="previews/v105/Widget-home-v1.0.5.png" alt="Bullion Forex Mobile screenshot" width="360">
+<img src="previews/v106/App-v1.0.6.png" alt="Bullion Forex dashboard" width="240"> <img src="previews/v106/Trends-v1.0.6.png" alt="Bullion Forex trends" width="240"> <img src="previews/v106/Widget-home-v1.0.6.png" alt="Bullion Forex widget" width="240">
+
+## What's new in 1.0.6
+
+- All rates come from one Supabase edge function (`versions/v106/supabase`): IBJA official rates for gold, silver and platinum, ECB reference forex via Frankfurter. Upstream failures are reported as error codes shown in the app.
+- Trends: tap any rate for Daily (15 days), Weekly, Monthly and Yearly (closing rate of the last 6 weeks / months / years), with change, high and low.
+- Full-screen themed layout, pull to refresh, loading smoke, tap glow with haptic tick, "Last updated" line.
+- Widget refreshes itself and its frame is centered; rates reload only when the last load is over 10 minutes old.
 
 ## Layout
 
-- `versions/v103`, `versions/v104`, `versions/v105`: preserved version source, resources, build scripts and signed APKs. Latest source is `versions/v105`.
+- `versions/v103` … `versions/v106`: preserved version source, resources and build scripts. Latest source is `versions/v106`; only the current signed APK is kept in the repository; release APKs are published on the Releases page.
+- `versions/v106/supabase`: the rates edge function (`functions/bullion-forex`) and table schema (`schema.sql`).
 - `previews/`: widget renders and screenshots grouped by version.
 
 ## Build
 
-Requires Android SDK platform 36, build-tools 36.0.0 and a compatible JDK. Set `JAVA_HOME` locally. Signing configuration comes from environment variables: `SIGNING_KEYSTORE`, `SIGNING_ALIAS`, `SIGNING_STORE_PASSWORD` and `SIGNING_KEY_PASSWORD`. Use the original signing key for compatible updates. Keys and credentials are excluded from the repository. Run:
+Requires Android SDK platform 36, build-tools 36.0.0 and a compatible JDK. Set `JAVA_HOME` and `ANDROID_HOME` locally. Signing configuration comes from environment variables: `SIGNING_KEYSTORE`, `SIGNING_ALIAS`, `SIGNING_STORE_PASSWORD` and `SIGNING_KEY_PASSWORD`. Use the original signing key for compatible updates. Keys and credentials are excluded from the repository. Run:
 
 ```powershell
-./versions/v105/build.ps1
+./versions/v106/build.ps1
 ```
 
 ## Application identity
