@@ -2,15 +2,15 @@
 
 Android Indian bullion and forex rates with a home-screen widget by **Aniruddha DuttaChowdhury** · **ADChowdhury**.
 
-**Latest source version:** 1.0.7 · **Application ID:** `com.bullionforex.app`
+**Latest source version:** 1.0.8 · **Application ID:** `com.bullionforex.app`
 
-[Latest published APK](https://github.com/aniruddhaKol/bullion-forex-mobile/releases/latest) · [v1.0.7 release notes](docs/releases/v1.0.7.md)
+[Latest published APK](https://github.com/aniruddhaKol/bullion-forex-mobile/releases/latest) · [v1.0.8 release notes](docs/releases/v1.0.8.md)
 
 Bullion Forex shows India's benchmark gold, silver and platinum rates from IBJA and the rupee rates of the US dollar, euro and pound on one ornate dashboard and a resizable home-screen widget. Tap any rate to see its daily, weekly, monthly or yearly trend.
 
 ## Screenshots
 
-Actual v1.0.7 (Trends) and v1.0.6 (dashboard, widget, refreshing) screens captured on the Android emulator with **live rates** of 8 December 2026. Select an image to see it at full resolution.
+Actual v1.0.8 (tap a point), v1.0.7 (Trends) and v1.0.6 (dashboard, widget, refreshing) screens captured on the Android emulator with **live rates** of 8–9 December 2026. The pinch-zoom view is rendered from the same app page in Microsoft Edge with a simulated pinch. Select an image to see it at full resolution.
 
 | Dashboard | Home-screen widget |
 | --- | --- |
@@ -23,6 +23,10 @@ Actual v1.0.7 (Trends) and v1.0.6 (dashboard, widget, refreshing) screens captur
 | Refreshing | Trends · Daily |
 | --- | --- |
 | <img src="previews/v106/Refreshing-v1.0.6.png" alt="Loading smoke over the dashboard while rates refresh" width="300"> | <img src="previews/v107/Trends-daily-v1.0.7.png" alt="Gold daily trend with change, high and low" width="300"> |
+
+| Trends · tap a point | Trends · pinch zoom |
+| --- | --- |
+| <img src="previews/v108/Trends-tap-v1.0.8.png" alt="Daily gold trend with a tapped point showing its value and date" width="300"> | <img src="previews/v108/Trends-zoom-v1.0.8.png" alt="Zoomed-in gold trend with the Reset button and a selected point" width="300"> |
 
 ## Features
 
@@ -37,6 +41,8 @@ Actual v1.0.7 (Trends) and v1.0.6 (dashboard, widget, refreshing) screens captur
 - 📅 **Daily** (last 15 days), **Weekly**, **Monthly** and **Yearly** (closing rate of each of the last 6 periods).
 - 🔀 Switch between all six rates from the item picker.
 - 📊 Change since the first point, and high and low over every daily rate in the span.
+- 🎯 Tap a point to see its value and date; tap again or on empty space for the latest value.
+- 🔍 Pinch to zoom up to 6x and drag to pan; **Reset** returns to the full chart, and pulling down clears zoom and selection and reloads.
 
 ### 🏠 Home-screen widget
 - 🖼️ Resizable widget with the full ornate frame at every size, centred and transparent outside the frame.
