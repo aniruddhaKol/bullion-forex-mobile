@@ -2,31 +2,31 @@
 
 Android Indian bullion and forex rates with a home-screen widget by **Aniruddha DuttaChowdhury** · **ADChowdhury**.
 
-**Latest source version:** 1.0.8 · **Application ID:** `com.bullionforex.app`
+**Latest source version:** 1.0.9 · **Application ID:** `com.bullionforex.app`
 
-[Latest published APK](https://github.com/aniruddhaKol/bullion-forex-mobile/releases/latest) · [v1.0.8 release notes](docs/releases/v1.0.8.md)
+[Latest published APK](https://github.com/aniruddhaKol/bullion-forex-mobile/releases/latest) · [v1.0.9 release notes](docs/releases/v1.0.9.md)
 
 Bullion Forex shows India's benchmark gold, silver and platinum rates from IBJA and the rupee rates of the US dollar, euro and pound on one ornate dashboard and a resizable home-screen widget. Tap any rate to see its daily, weekly, monthly or yearly trend.
 
 ## Screenshots
 
-Actual v1.0.8 (tap a point), v1.0.7 (Trends) and v1.0.6 (dashboard, widget, refreshing) screens captured on the Android emulator with **live rates** of 8–9 December 2026. The pinch-zoom view is rendered from the same app page in Microsoft Edge with a simulated pinch. Select an image to see it at full resolution.
+Actual screens captured on the Android emulator with **live rates** of 8–10 December 2026 (dashboard and Trends from v1.0.9; widget, refreshing, item picker and tap from v1.0.6–v1.0.8, unchanged since). The pinch-zoom view is rendered from the same app page in Microsoft Edge with a simulated pinch. Select an image to see it at full resolution.
 
 | Dashboard | Home-screen widget |
 | --- | --- |
-| <img src="previews/v106/App-v1.0.6.png" alt="Dashboard with gold, silver, platinum and USD, EUR, GBP rates and the last-updated line" width="300"> | <img src="previews/v106/Widget-home-v1.0.6.png" alt="Home-screen widget showing the same rates in the ornate frame" width="300"> |
+| <img src="previews/latest/dashboard.png" alt="Dashboard with gold, silver, platinum and USD, EUR, GBP rates and the last-updated line" width="300"> | <img src="previews/latest/widget.png" alt="Home-screen widget showing the same rates in the ornate frame" width="300"> |
 
-| Trends · Monthly | Trends · item picker |
+| Trends · Daily | Trends · Monthly |
 | --- | --- |
-| <img src="previews/v107/Trends-v1.0.7.png" alt="Gold monthly trend with change since August, high and low" width="300"> | <img src="previews/v107/Trends-picker-v1.0.7.png" alt="Trends item picker listing gold, silver, platinum and the three currencies" width="300"> |
-
-| Refreshing | Trends · Daily |
-| --- | --- |
-| <img src="previews/v106/Refreshing-v1.0.6.png" alt="Loading smoke over the dashboard while rates refresh" width="300"> | <img src="previews/v107/Trends-daily-v1.0.7.png" alt="Gold daily trend with change, high and low" width="300"> |
+| <img src="previews/latest/trends-daily.png" alt="Gold daily trend with change, high and low" width="300"> | <img src="previews/latest/trends-monthly.png" alt="Gold monthly trend with change since August, high and low" width="300"> |
 
 | Trends · tap a point | Trends · pinch zoom |
 | --- | --- |
-| <img src="previews/v108/Trends-tap-v1.0.8.png" alt="Daily gold trend with a tapped point showing its value and date" width="300"> | <img src="previews/v108/Trends-zoom-v1.0.8.png" alt="Zoomed-in gold trend with the Reset button and a selected point" width="300"> |
+| <img src="previews/latest/trends-tap.png" alt="Daily gold trend with a tapped point showing its value and date" width="300"> | <img src="previews/latest/trends-zoom.png" alt="Zoomed-in gold trend with the Reset button and a selected point" width="300"> |
+
+| Trends · item picker | Refreshing |
+| --- | --- |
+| <img src="previews/latest/trends-picker.png" alt="Trends item picker listing gold, silver, platinum and the three currencies" width="300"> | <img src="previews/latest/refreshing.png" alt="Loading smoke over the dashboard while rates refresh" width="300"> |
 
 ## Features
 
@@ -50,7 +50,8 @@ Actual v1.0.8 (tap a point), v1.0.7 (Trends) and v1.0.6 (dashboard, widget, refr
 
 ### ⚡ Refresh
 - ⬇️ Pull down anywhere to refresh; smoke covers the app while rates load.
-- 🕘 Rates reload automatically only when the last load is over 24 hours old (10 minutes up to 1.0.6); pull down to reload any time. Trend history is kept on the phone for 24 hours.
+- 🕘 Rates reload automatically only when the last load is over 24 hours old (10 minutes up to 1.0.6); pull down to reload any time.
+- 📦 Each trend view is downloaded ready-made (at most 15 points) and kept on the phone for 24 hours, so switching ranges and items is instant.
 - 📴 Saved rates stay visible offline, with a "Last updated" time at the bottom.
 
 ### 🎨 Look and feel
@@ -59,9 +60,10 @@ Actual v1.0.8 (tap a point), v1.0.7 (Trends) and v1.0.6 (dashboard, widget, refr
 
 ## Source and build
 
-- `versions/v107/`: Java WebView shell and widget (`src/`), the dashboard and trends UI (`assets/`), Android resources (`res/`) and the page-background generator (`tools/`). Earlier versions are preserved under `versions/v103` … `versions/v106`; screenshots are under `previews/`.
-- `versions/v107/supabase/`: the `bullion-forex` Edge Function that collects and caches the rates, and the table schema.
-- Build with `./versions/v107/build.ps1` using Android SDK platform 36/build-tools 36.0.0 and a compatible JDK (`JAVA_HOME`, `ANDROID_HOME`). Signing uses the `SIGNING_KEYSTORE`, `SIGNING_ALIAS`, `SIGNING_STORE_PASSWORD` and `SIGNING_KEY_PASSWORD` environment variables; keep the original signing key for compatible updates. Signing keys and service keys are not committed.
+- `android/`: Java WebView shell and widget (`src/`), the dashboard and trends UI (`assets/`), Android resources (`res/`) and `build.ps1`. The current signed APK is in `android/releases/`; every version is a [release](https://github.com/aniruddhaKol/bullion-forex-mobile/releases) and a git tag.
+- `supabase/`: the `bullion-forex` Edge Function (`functions/`), the current schema (`schema.sql`) and the dated `migrations/` that produced it. See the [backend notes](docs/backend.md).
+- `tools/`: generators for the page background and the trends icon; `tests/`: logic tests (`node tests/test-logic.cjs`); `docs/releases/`: release notes; `previews/latest/`: the screenshots above.
+- Build with `./android/build.ps1` (Android SDK platform 36/build-tools 36.0.0 and a compatible JDK). Machine settings live in git-ignored files: `android/local.properties` (`sdk.dir`, `jdk.dir`; otherwise `ANDROID_HOME` / `JAVA_HOME`) and `android/signing/signing.properties` (`storeFile`, `keyAlias`, `storePassword`, `keyPassword`). Keep the original signing key for compatible updates; signing keys and service keys are not committed.
 
 ## Attribution
 

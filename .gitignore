@@ -16,3 +16,5 @@ local.properties
 **/supabase/.temp/
 **/unsigned.apk
 **/aligned.apk
+/android/releases/
+/android/local.properties
