@@ -7,11 +7,11 @@ One Edge Function, `bullion-forex`, collects the rates and serves the app, the w
 | Table | Holds |
 | --- | --- |
 | `bullion_forex_items` | the six items: code, name, unit, kind (metal / fx), sort order |
-| `bullion_forex_sources` | IBJA, Frankfurter (ECB) and Gold API: URL, cache time (`ttl_minutes`), last successful check |
+| `bullion_forex_sources` | IBJA, Frankfurter (ECB), Gold API, and `internal` (the function and its database): URL, cache time (`ttl_minutes`), last successful check |
 | `bullion_forex_rates` | one row per date per item: value in rupees, AM/PM session, source, fetch time |
-| `bullion_forex_errors` | one row per source and error code, with the last request and response (first 2 KB) and a count |
+| `bullion_forex_errors` | one row per source and error code holding the latest occurrence: request (method, URL, headers), response (status, headers, whole body up to 512 KB), duration, error message and stack, `context` (function version, IST time, triggering call and client user-agent, source cache state, IBJA parse state, database error), first and last seen, count |
 
-`bullion_forex_latest` (view) gives the latest rate per item; `bullion_forex_log_error` records an error. The v2 tables are kept as `deprecated_bullion_forex_rates` and `deprecated_bullion_forex_errors`.
+`bullion_forex_latest` (view) gives the latest rate per item; `bullion_forex_log_error(jsonb)` records an error. Bad requests (E400/E405), database errors (E501/E502) and unexpected failures (E500) are logged under the `internal` source. The v2 tables are kept as `deprecated_bullion_forex_rates` and `deprecated_bullion_forex_errors`.
 
 ## Calls
 

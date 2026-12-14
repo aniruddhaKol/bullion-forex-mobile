@@ -15,6 +15,8 @@ const TABLE = {
     latest: 'bullion_forex_latest',
 }
 const LOG_ERROR = 'bullion_forex_log_error'
+const FUNCTION_VERSION = '3.2'
+const INTERNAL_SOURCE_ID = 4 // bullion_forex_sources 'internal': failures inside this function and its database
 const OUNCE_GRAMS = 31.1034768
 const TIMEOUT = 12000
 const IBJA_AM_PUBLISHED = 11 * 60 + 30 // IST minutes; before this, the page still shows the previous day's rates
@@ -40,9 +42,33 @@ const db = createClient(Deno.env.get('SUPABASE_URL')!, secret, { auth: { persist
 type Rate = { date: string; item: string; value: number; session: string | null }
 type Source = { source_id: number; code: string; url: string; ttl_minutes: number; last_checked_at: string | null }
 type Shown = { rate: string; code: string }
+
+// One HTTP exchange with an upstream source, kept whole for the error log.
+type Exchange = {
+    url: string
+    method: string
+    requestHeaders: Record<string, string>
+    status: number | null
+    responseHeaders: Record<string, string> | null
+    body: string | null
+    durationMs: number | null
+}
+
+// The call to this function that led to an error (no IP addresses are kept).
+type Call = {
+    url: string
+    userAgent: string | null
+    receivedAt: string
+}
+
 class UpstreamError extends Error {
-    constructor(public kind: string, message: string, public status: number | null = null, public body = '') {
-        super(message)
+    constructor(
+        public kind: string,
+        message: string,
+        public exchange: Partial<Exchange> = {},
+        cause?: unknown,
+    ) {
+        super(message, cause === undefined ? undefined : { cause })
     }
 }
 
@@ -74,25 +100,44 @@ const num = (v: unknown) => {
 const round = (n: number, dp: number) => Math.round(n * 10 ** dp) / 10 ** dp
 
 async function get(url: string, json: boolean) {
+    const requestHeaders = {
+        accept: json ? 'application/json' : 'text/html',
+        'user-agent': 'Mozilla/5.0 (compatible; BullionForexApi/3.0)',
+    }
+    const exchange: Partial<Exchange> = {
+        url,
+        method: 'GET',
+        requestHeaders,
+    }
+    const started = Date.now()
+
     let res: Response
     try {
         res = await fetch(url, {
-            headers: {
-                accept: json ? 'application/json' : 'text/html',
-                'user-agent': 'Mozilla/5.0 (compatible; BullionForexApi/3.0)',
-            },
+            headers: requestHeaders,
             signal: AbortSignal.timeout(TIMEOUT),
         })
     } catch (e) {
-        throw new UpstreamError('01', `${url}: ${e instanceof Error ? e.message : e}`)
+        exchange.durationMs = Date.now() - started
+        throw new UpstreamError('01', `${url}: ${e instanceof Error ? e.message : e}`, exchange, e)
     }
+
     const body = await res.text().catch(() => '')
-    if (!res.ok) throw new UpstreamError('02', `${url}: HTTP ${res.status}`, res.status, body)
-    if (!json) return body
+    exchange.status = res.status
+    exchange.responseHeaders = Object.fromEntries(res.headers)
+    exchange.body = body
+    exchange.durationMs = Date.now() - started
+
+    if (!res.ok) {
+        throw new UpstreamError('02', `${url}: HTTP ${res.status}`, exchange)
+    }
+    if (!json) {
+        return { data: body, exchange }
+    }
     try {
-        return JSON.parse(body)
-    } catch {
-        throw new UpstreamError('03', `${url}: not JSON`, res.status, body)
+        return { data: JSON.parse(body), exchange }
+    } catch (e) {
+        throw new UpstreamError('03', `${url}: not JSON`, exchange, e)
     }
 }
 
@@ -180,7 +225,8 @@ export function parseIbja(html: string, now = istNow()) {
 }
 
 async function fetchIbja(src: Source) {
-    return parseIbja(await get(src.url, false))
+    const { data: html, exchange } = await get(src.url, false)
+    return { ...parseIbja(html), exchange }
 }
 
 const fxRow = (date: string, r: Record<string, unknown>): Rate[] => {
@@ -194,24 +240,25 @@ const fxRow = (date: string, r: Record<string, unknown>): Rate[] => {
     }, { date, item: 'gbp', value: round(inr / gbp, 4), session: null }]
 }
 async function fetchForex(src: Source, oldestUsd: string | null) {
-    const body = await get(`${src.url}latest?base=USD&symbols=INR,EUR,GBP`, true)
+    const { data: body, exchange } = await get(`${src.url}latest?base=USD&symbols=INR,EUR,GBP`, true)
     const rows = typeof body?.date === 'string' ? fxRow(body.date, body.rates) : []
     if (!rows.length) {
-        throw new UpstreamError('03', 'frankfurter: invalid rates', 200, JSON.stringify(body).slice(0, 2048))
+        throw new UpstreamError('03', 'frankfurter: invalid rates', exchange)
     }
     const yearAgo = istDay(Date.now() - 365 * 86400000)
     if (!oldestUsd || oldestUsd > yearAgo) { // one-year backfill when history is short
         try {
-            const h = await get(`${src.url}${yearAgo}..${body.date}?base=USD&symbols=INR,EUR,GBP`, true)
+            const { data: h } = await get(`${src.url}${yearAgo}..${body.date}?base=USD&symbols=INR,EUR,GBP`, true)
             for (const [d, r] of Object.entries(h?.rates ?? {})) rows.push(...fxRow(d, r as Record<string, unknown>))
         } catch { /* optional */ }
     }
     return rows
 }
 async function fetchSpotPlatinum(src: Source, usdInr: number, date: string): Promise<Rate[]> {
-    const body = await get(src.url, true), usd = num(body?.price)
+    const { data: body, exchange } = await get(src.url, true)
+    const usd = num(body?.price)
     if (body?.symbol !== 'XPT' || body?.currency !== 'USD' || !usd) {
-        throw new UpstreamError('03', 'gold-api: invalid platinum', 200, JSON.stringify(body).slice(0, 2048))
+        throw new UpstreamError('03', 'gold-api: invalid platinum', exchange)
     }
     return [{ date, item: 'platinum', value: round(usd * usdInr * 10 / OUNCE_GRAMS, 2), session: null }]
 }
@@ -248,58 +295,133 @@ async function saveRates(rows: Rate[], itemId: Map<string, number>, sourceId: nu
     const { error } = await db.from(TABLE.rates).upsert([...unique.values()], { onConflict: 'rate_date,item_id' })
     return error
 }
-async function logError(sourceId: number, code: string, e: unknown, request: string) {
-    const u = e instanceof UpstreamError ? e : null
-    await db.rpc(LOG_ERROR, {
-        p_source_id: sourceId,
-        p_error_code: code,
-        p_http_status: u?.status ?? null,
-        p_request: request,
-        p_response: (u?.body || (e instanceof Error ? e.message : String(e))).slice(0, 2048),
-    })
+// Logs one error with everything known about it. Logging must never break the response.
+async function logError(sourceId: number, code: string, e: unknown, context: Record<string, unknown>) {
+    try {
+        const x = e instanceof UpstreamError ? e.exchange : {}
+        const cause = e instanceof Error && e.cause !== undefined ? e.cause : null
+        const message = e instanceof Error
+            ? e.message
+            : typeof e === 'object' && e !== null
+            ? JSON.stringify(e)
+            : String(e)
+        const stack = cause instanceof Error && cause.stack ? cause.stack : e instanceof Error ? e.stack ?? null : null
+        const { error } = await db.rpc(LOG_ERROR, {
+            p: {
+                source_id: sourceId,
+                error_code: code,
+                http_status: x.status ?? null,
+                request_method: x.method ?? null,
+                request: x.url ?? null,
+                request_headers: x.requestHeaders ?? null,
+                response_headers: x.responseHeaders ?? null,
+                response: x.body ?? null,
+                duration_ms: x.durationMs ?? null,
+                error_message: message,
+                error_stack: stack,
+                context: {
+                    functionVersion: FUNCTION_VERSION,
+                    loggedAt: new Date().toISOString(),
+                    istTime: istNow().toISOString().slice(0, 19).replace('T', ' '),
+                    ...(cause !== null && !(cause instanceof Error) ? { cause: String(cause) } : {}),
+                    ...context,
+                },
+            },
+        })
+        if (error) console.error('error log failed', code, error)
+    } catch (logFailure) {
+        console.error('error log failed', code, logFailure)
+    }
 }
+
+// Database errors from supabase-js are plain objects; keep all their fields.
+const dbDetails = (err: unknown) =>
+    typeof err === 'object' && err !== null ? { ...(err as Record<string, unknown>) } : { message: String(err) }
+
+const sourceState = (s: Source) => ({
+    code: s.code,
+    url: s.url,
+    ttlMinutes: s.ttl_minutes,
+    lastCheckedAt: s.last_checked_at,
+})
+
 const due = (s: Source) => !s.last_checked_at || Date.now() - Date.parse(s.last_checked_at) >= s.ttl_minutes * 60000
 const markChecked = (s: Source) =>
     db.from(TABLE.sources).update({ last_checked_at: new Date().toISOString() }).eq('source_id', s.source_id)
 const kindOf = (e: unknown) => e instanceof UpstreamError ? e.kind : '03'
 
 // ---------- latest ----------
-async function latest() {
-    const L = await lookups(), shown: Shown[] = []
-    const ibja = L.sources.get('ibja')!, fx = L.sources.get('frankfurter')!, spot = L.sources.get('gold-api')!
+async function latest(call: Call) {
+    const L = await lookups()
+    const shown: Shown[] = []
+    const ibja = L.sources.get('ibja')!
+    const fx = L.sources.get('frankfurter')!
+    const spot = L.sources.get('gold-api')!
 
+    // Forex (ECB reference rates via Frankfurter)
     if (due(fx)) {
+        let rows: Rate[] = []
         try {
-            const oldest = await db.from(TABLE.rates).select('rate_date').eq('item_id', L.itemId.get('usd')!).order(
-                'rate_date',
-            ).limit(1)
-            const err = await saveRates(
-                await fetchForex(fx, oldest.data?.[0]?.rate_date ?? null),
-                L.itemId,
-                fx.source_id,
-            )
+            const oldest = await db
+                .from(TABLE.rates)
+                .select('rate_date')
+                .eq('item_id', L.itemId.get('usd')!)
+                .order('rate_date')
+                .limit(1)
+            rows = await fetchForex(fx, oldest.data?.[0]?.rate_date ?? null)
+            const err = await saveRates(rows, L.itemId, fx.source_id)
             if (err) {
                 shown.push({ rate: 'all', code: 'E502' })
-                await logError(fx.source_id, 'E502', err, 'upsert rates')
-            } else await markChecked(fx)
+                await logError(INTERNAL_SOURCE_ID, 'E502', err, {
+                    call,
+                    step: 'save forex rates',
+                    source: sourceState(fx),
+                    rowCount: rows.length,
+                    dbError: dbDetails(err),
+                })
+            } else {
+                await markChecked(fx)
+            }
         } catch (e) {
             const code = `E4${kindOf(e)}`
             shown.push({ rate: 'forex', code })
-            await logError(fx.source_id, code, e, `${fx.url}latest`)
+            await logError(fx.source_id, code, e, {
+                call,
+                step: 'fetch forex',
+                source: sourceState(fx),
+            })
         }
     }
 
-    let platinumFromIbja = true, metalsDate = istDay()
+    // Gold, silver, platinum (IBJA)
+    let platinumFromIbja = true
+    let metalsDate = istDay()
     if (due(ibja)) {
         try {
             const page = await fetchIbja(ibja)
             metalsDate = page.current
+            const parse = {
+                istNow: istNow().toISOString().slice(0, 19).replace('T', ' '),
+                current: page.current,
+                newestPublished: page.newestPublished,
+                currentFound: page.currentFound,
+                pending: page.pending,
+                rowCount: page.rows.length,
+            }
             const err = await saveRates(page.rows, L.itemId, ibja.source_id)
             if (err) {
                 shown.push({ rate: 'all', code: 'E502' })
-                await logError(ibja.source_id, 'E502', err, 'upsert rates')
-            } else await markChecked(ibja)
-            // "Rates will be uploaded soon" (before the AM rate): not an error, the latest published rates stay.
+                await logError(INTERNAL_SOURCE_ID, 'E502', err, {
+                    call,
+                    step: 'save IBJA rates',
+                    source: sourceState(ibja),
+                    parse,
+                    dbError: dbDetails(err),
+                })
+            } else {
+                await markChecked(ibja)
+            }
+            // Empty current-rate boxes while IBJA is up to date (morning, weekend, holiday) are not an error.
             if (!page.pending) {
                 for (const [metal, p] of [['gold', '1'], ['silver', '2']] as const) {
                     if (!page.currentFound.includes(metal)) {
@@ -308,8 +430,8 @@ async function latest() {
                         await logError(
                             ibja.source_id,
                             code,
-                            new UpstreamError('03', `ibja: no current ${metal} rate`),
-                            ibja.url,
+                            new UpstreamError('03', `ibja: no current ${metal} rate`, page.exchange),
+                            { call, step: 'read IBJA current rates', source: sourceState(ibja), parse },
                         )
                     }
                 }
@@ -318,8 +440,8 @@ async function latest() {
                     await logError(
                         ibja.source_id,
                         'E303',
-                        new UpstreamError('03', 'ibja: no current platinum rate'),
-                        ibja.url,
+                        new UpstreamError('03', 'ibja: no current platinum rate', page.exchange),
+                        { call, step: 'read IBJA current rates', source: sourceState(ibja), parse },
                     )
                 }
             }
@@ -327,41 +449,69 @@ async function latest() {
             const k = kindOf(e)
             for (const [metal, p] of [['gold', '1'], ['silver', '2']]) {
                 shown.push({ rate: metal, code: `E${p}${k}` })
-                await logError(ibja.source_id, `E${p}${k}`, e, ibja.url)
+                await logError(ibja.source_id, `E${p}${k}`, e, {
+                    call,
+                    step: 'fetch IBJA page',
+                    source: sourceState(ibja),
+                })
             }
             platinumFromIbja = false
         }
     }
-    // International estimate only when IBJA has published no platinum for over 7 days (never just because today's rate is late).
+
+    // International platinum estimate only when IBJA has published no platinum for over 7 days.
     if (!platinumFromIbja) {
-        const pt = await db.from(TABLE.latest).select('rate_date,source_id').eq('item_id', L.itemId.get('platinum')!)
+        const pt = await db
+            .from(TABLE.latest)
+            .select('rate_date,source_id')
+            .eq('item_id', L.itemId.get('platinum')!)
             .maybeSingle()
         if (pt.data && pt.data.source_id === ibja.source_id && pt.data.rate_date >= addDays(istDay(), -7)) {
             platinumFromIbja = true
         }
     }
-    if (!platinumFromIbja) { // international estimate for the metals date only
+    if (!platinumFromIbja) {
+        let usdInr: number | null = null
         try {
-            const usd = await db.from(TABLE.latest).select('inr_value').eq('item_id', L.itemId.get('usd')!)
+            const usd = await db
+                .from(TABLE.latest)
+                .select('inr_value')
+                .eq('item_id', L.itemId.get('usd')!)
                 .maybeSingle()
-            const usdInr = num(Number(usd.data?.inr_value))
+            usdInr = num(Number(usd.data?.inr_value))
             if (!usdInr) throw new UpstreamError('03', 'no USD/INR for platinum conversion')
             const err = await saveRates(await fetchSpotPlatinum(spot, usdInr, metalsDate), L.itemId, spot.source_id)
             if (!err) await markChecked(spot)
         } catch (e) {
-            shown.push({ rate: 'platinum', code: `E31${kindOf(e)}` })
-            await logError(spot.source_id, `E31${kindOf(e)}`, e, spot.url)
+            const code = `E31${kindOf(e)}`
+            shown.push({ rate: 'platinum', code })
+            await logError(spot.source_id, code, e, {
+                call,
+                step: 'international platinum estimate',
+                source: sourceState(spot),
+                usdInr,
+                metalsDate,
+            })
         }
     }
 
+    // Response
     const { data, error } = await db.from(TABLE.latest).select('rate_date,item_id,inr_value,session,source_id')
-    if (error) return json({ v: 1, status: 'error', rates: null, errors: [{ rate: 'all', code: 'E501' }] }, 503)
+    if (error) {
+        await logError(INTERNAL_SOURCE_ID, 'E501', error, {
+            call,
+            step: 'read latest rates',
+            dbError: dbDetails(error),
+        })
+        return json({ v: 1, status: 'error', rates: null, errors: [{ rate: 'all', code: 'E501' }] }, 503)
+    }
     const fresh = await lookups() // last_checked_at after this call's checks
     const checkedAt = (code: string) => fresh.sources.get(code)?.last_checked_at ?? null
     const byCode = new Map((data ?? []).map((r) => [L.itemCode.get(r.item_id)!, r]))
     const rates: Record<string, unknown> = {}
     for (const code of L.order) {
-        const r = byCode.get(code), metal = code in METALS
+        const r = byCode.get(code)
+        const metal = code in METALS
         rates[code] = !r ? null : {
             value: Number(r.inr_value),
             unit: LEGACY_UNIT[code],
@@ -371,13 +521,10 @@ async function latest() {
         }
     }
     const missing = Object.values(rates).some((r) => r === null)
+    const allMissing = Object.values(rates).every((r) => r === null)
     return json({
         v: 1,
-        status: shown.length === 0 && !missing
-            ? 'ok'
-            : Object.values(rates).every((r) => r === null)
-            ? 'error'
-            : 'partial',
+        status: shown.length === 0 && !missing ? 'ok' : allMissing ? 'error' : 'partial',
         day: istDay(),
         rates,
         errors: shown,
@@ -402,15 +549,31 @@ const BUCKET: Record<string, (d: string) => string> = {
 }
 
 // One view: the closing rate of each bucket, plus high and low over every daily rate in the span (at most 15 points).
-async function trendView(code: string, range: string) {
+async function trendView(call: Call, code: string, range: string) {
     const L = await lookups(), id = L.itemId.get(code)
-    if (!id || !RANGE_START[range]) return json({ v: 1, errors: [{ rate: 'all', code: 'E400' }] }, 400)
+    if (!id || !RANGE_START[range]) {
+        await logError(INTERNAL_SOURCE_ID, 'E400', new Error(`unknown trend item or range: ${code} / ${range}`), {
+            call,
+            step: 'trend view request',
+        })
+        return json({ v: 1, errors: [{ rate: 'all', code: 'E400' }] }, 400)
+    }
     const from = RANGE_START[range](istDay())
     const { data, error } = await db.from(TABLE.rates).select('rate_date,inr_value').eq('item_id', id).gte(
         'rate_date',
         from,
     ).order('rate_date')
-    if (error) return json({ v: 1, errors: [{ rate: 'all', code: 'E501' }] }, 503)
+    if (error) {
+        await logError(INTERNAL_SOURCE_ID, 'E501', error, {
+            call,
+            step: 'read trend view',
+            item: code,
+            range,
+            from,
+            dbError: dbDetails(error),
+        })
+        return json({ v: 1, errors: [{ rate: 'all', code: 'E501' }] }, 503)
+    }
     const buckets = new Map<string, { key: string; date: string; value: number }>()
     let high: number | null = null, low: number | null = null
     for (const r of data ?? []) {
@@ -424,7 +587,7 @@ async function trendView(code: string, range: string) {
 }
 
 // Legacy (app 1.0.6–1.0.8): one row per date with all six values.
-async function trendDays(days: number) {
+async function trendDays(call: Call, days: number) {
     const L = await lookups(), from = istDay(Date.now() - (days - 1) * 86400000)
     const all: { rate_date: string; item_id: number; inr_value: number; source_id: number }[] = []
     for (let page = 0;; page++) { // PostgREST returns at most 1000 rows per request
@@ -432,7 +595,16 @@ async function trendDays(days: number) {
             'rate_date',
             from,
         ).order('rate_date').order('item_id').range(page * 1000, page * 1000 + 999)
-        if (error) return json({ v: 1, errors: [{ rate: 'all', code: 'E501' }] }, 503)
+        if (error) {
+            await logError(INTERNAL_SOURCE_ID, 'E501', error, {
+                call,
+                step: 'read legacy trend',
+                days,
+                page,
+                dbError: dbDetails(error),
+            })
+            return json({ v: 1, errors: [{ rate: 'all', code: 'E501' }] }, 503)
+        }
         all.push(...(data ?? []))
         if (!data || data.length < 1000) break
     }
@@ -479,20 +651,33 @@ Deno.serve(async (req) => {
             headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' },
         })
     }
-    if (req.method !== 'GET') return json({ v: 1, errors: [{ rate: 'all', code: 'E405' }] }, 405)
-    const q = new URL(req.url).searchParams
+    const url = new URL(req.url)
+    const call: Call = {
+        url: `${req.method} ${url.pathname}${url.search}`,
+        userAgent: req.headers.get('user-agent'),
+        receivedAt: new Date().toISOString(),
+    }
+    if (req.method !== 'GET') {
+        await logError(INTERNAL_SOURCE_ID, 'E405', new Error(`method not allowed: ${req.method}`), { call })
+        return json({ v: 1, errors: [{ rate: 'all', code: 'E405' }] }, 405)
+    }
+    const q = url.searchParams
     try {
-        if (q.has('item')) return await trendView(q.get('item')!, q.get('range') ?? 'daily')
+        if (q.has('item')) {
+            return await trendView(call, q.get('item')!, q.get('range') ?? 'daily')
+        }
         if (q.has('days')) {
             const n = Number(q.get('days'))
             if (!Number.isInteger(n) || n < 1 || n > 2200) {
+                await logError(INTERNAL_SOURCE_ID, 'E400', new Error(`invalid days: ${q.get('days')}`), { call })
                 return json({ v: 1, errors: [{ rate: 'all', code: 'E400' }] }, 400)
             }
-            return await trendDays(n)
+            return await trendDays(call, n)
         }
-        return await latest()
+        return await latest(call)
     } catch (e) {
         console.error(e)
+        await logError(INTERNAL_SOURCE_ID, 'E500', e, { call, step: 'unexpected failure' })
         return json({ v: 1, status: 'error', rates: null, errors: [{ rate: 'all', code: 'E500' }] }, 500)
     }
 })

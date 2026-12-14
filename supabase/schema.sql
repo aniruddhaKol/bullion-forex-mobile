@@ -1,6 +1,6 @@
 -- Bullion Forex schema v3 (live since 2026-12-10): normalised tables.
 -- items and sources are lookups; rates has one row per date per item; errors has one row per source and code.
--- The v2 wide tables were kept as deprecated_bullion_forex_rates / deprecated_bullion_forex_errors (see migrate-v2-to-v3.sql, rename-v3-final.sql).
+-- The v2 wide tables were kept as deprecated_bullion_forex_rates / deprecated_bullion_forex_errors (see migrations/).
 
 create table if not exists public.bullion_forex_items (
   item_id    smallint primary key,
@@ -35,9 +35,18 @@ create index if not exists bullion_forex_rates_item_date on public.bullion_forex
 create table if not exists public.bullion_forex_errors (
   source_id        smallint not null references public.bullion_forex_sources (source_id),
   error_code       text not null,                  -- app-facing code, e.g. E101
-  http_status      smallint,                       -- null for timeouts and parse errors
-  request_payload  text,
-  response_payload text check (char_length(response_payload) <= 2048),  -- first 2 KB only
+  http_status      smallint,                       -- null for timeouts, parse and internal errors
+  request_method   text,
+  request_payload  text,                           -- upstream URL
+  request_headers  jsonb,                          -- headers sent upstream
+  response_headers jsonb,                          -- headers returned by the upstream
+  response_payload text check (char_length(response_payload) <= 524288),  -- whole response, up to 512 KB
+  duration_ms      integer,                        -- time of the failed upstream call
+  error_message    text,
+  error_stack      text,
+  context          jsonb,                          -- function version, IST time, triggering call, client user-agent,
+                                                   -- source cache state, IBJA parse state, database error details
+  first_seen_at    timestamptz not null default now(),
   last_seen_at     timestamptz not null default now(),
   count            integer not null default 1 check (count > 0),
   primary key (source_id, error_code)
@@ -55,7 +64,8 @@ on conflict (item_id) do nothing;
 insert into public.bullion_forex_sources (source_id, code, name, url, ttl_minutes) values
   (1, 'ibja',        'IBJA (India Bullion and Jewellers Association)', 'https://www.ibjarates.com/',          60),
   (2, 'frankfurter', 'Frankfurter (ECB reference rates)',              'https://api.frankfurter.dev/v1/',     360),
-  (3, 'gold-api',    'Gold API (international platinum, fallback)',    'https://api.gold-api.com/price/XPT', 60)
+  (3, 'gold-api',    'Gold API (international platinum, fallback)',    'https://api.gold-api.com/price/XPT', 60),
+  (4, 'internal',    'Bullion Forex function and database',            'internal',                           1440)
 on conflict (source_id) do nothing;
 
 -- Only the edge function (secret key) uses these tables.
@@ -76,16 +86,48 @@ order by item_id, rate_date desc;
 revoke all on public.bullion_forex_latest from anon, authenticated;
 grant select on public.bullion_forex_latest to service_role;
 
--- One row per distinct error (source + code): a repeat refreshes status, payloads and time, and counts up.
-create or replace function public.bullion_forex_log_error(
-  p_source_id smallint, p_error_code text, p_http_status smallint, p_request text, p_response text)
-returns void language sql security invoker set search_path = public as $$
-  insert into public.bullion_forex_errors (source_id, error_code, http_status, request_payload, response_payload, last_seen_at, count)
-  values (p_source_id, p_error_code, p_http_status, p_request, left(p_response, 2048), now(), 1)
-  on conflict (source_id, error_code) do update
-    set http_status = excluded.http_status, request_payload = excluded.request_payload,
-        response_payload = excluded.response_payload, last_seen_at = now(),
+-- Logger taking one JSON object; a repeat refreshes every detail and counts up, first_seen_at is kept.
+create or replace function public.bullion_forex_log_error(p jsonb)
+returns void
+language sql
+security invoker
+set search_path = public
+as $$
+    insert into public.bullion_forex_errors (
+        source_id, error_code, http_status, request_method, request_payload, request_headers,
+        response_headers, response_payload, duration_ms, error_message, error_stack, context,
+        first_seen_at, last_seen_at, count
+    )
+    values (
+        (p ->> 'source_id')::smallint,
+        p ->> 'error_code',
+        (p ->> 'http_status')::smallint,
+        p ->> 'request_method',
+        p ->> 'request',
+        p -> 'request_headers',
+        p -> 'response_headers',
+        left(p ->> 'response', 524288),
+        (p ->> 'duration_ms')::integer,
+        left(p ->> 'error_message', 4000),
+        left(p ->> 'error_stack', 8000),
+        p -> 'context',
+        now(),
+        now(),
+        1
+    )
+    on conflict (source_id, error_code) do update
+    set http_status = excluded.http_status,
+        request_method = excluded.request_method,
+        request_payload = excluded.request_payload,
+        request_headers = excluded.request_headers,
+        response_headers = excluded.response_headers,
+        response_payload = excluded.response_payload,
+        duration_ms = excluded.duration_ms,
+        error_message = excluded.error_message,
+        error_stack = excluded.error_stack,
+        context = excluded.context,
+        last_seen_at = now(),
         count = public.bullion_forex_errors.count + 1;
 $$;
-revoke execute on function public.bullion_forex_log_error(smallint, text, smallint, text, text) from public, anon, authenticated;
-grant execute on function public.bullion_forex_log_error(smallint, text, smallint, text, text) to service_role;
+revoke execute on function public.bullion_forex_log_error(jsonb) from public, anon, authenticated;
+grant execute on function public.bullion_forex_log_error(jsonb) to service_role;
