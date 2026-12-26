@@ -1,7 +1,8 @@
 // Bullion Forex rates API — v3: normalised tables (items, sources, rates per date per item, errors).
 // GET                          -> latest rates (gold, silver, platinum, usd, eur, gbp); response format v1, unchanged.
-// GET ?item=gold&range=weekly  -> one trend view: daily (last 15 days) or the closing rate of each of the last
-//                                 6 weeks / months / years, plus high and low over every daily rate in the span.
+// GET ?item=gold&range=weekly  -> one trend view: the last 10 rates (daily) or the closing rate of each of the last
+//                                 10 weeks / months / years, plus high and low over the rows kept in the span.
+// The rates table keeps per item only those rows (bullion_forex_prune() runs after every save).
 // GET ?days=N                  -> legacy trend (app 1.0.6–1.0.8): one row per date with all six values (1..2200 days).
 //
 // Error codes shown to users: E<rate><kind>; rate 1 gold, 2 silver, 3 platinum IBJA, 31 platinum international,
@@ -15,7 +16,8 @@ const TABLE = {
     latest: 'bullion_forex_latest',
 }
 const LOG_ERROR = 'bullion_forex_log_error'
-const FUNCTION_VERSION = '3.2'
+const PRUNE = 'bullion_forex_prune'
+const FUNCTION_VERSION = '3.3'
 const INTERNAL_SOURCE_ID = 4 // bullion_forex_sources 'internal': failures inside this function and its database
 const OUNCE_GRAMS = 31.1034768
 const TIMEOUT = 12000
@@ -293,7 +295,10 @@ async function saveRates(rows: Rate[], itemId: Map<string, number>, sourceId: nu
         ),
     )
     const { error } = await db.from(TABLE.rates).upsert([...unique.values()], { onConflict: 'rate_date,item_id' })
-    return error
+    if (error) return error
+    // Drop rows no trend view needs: a newer rate replaces the older one of its week / month / year.
+    const { error: pruneError } = await db.rpc(PRUNE)
+    return pruneError
 }
 // Logs one error with everything known about it. Logging must never break the response.
 async function logError(sourceId: number, code: string, e: unknown, context: Record<string, unknown>) {
@@ -532,15 +537,6 @@ async function latest(call: Call) {
 }
 
 // ---------- trends ----------
-const RANGE_START: Record<string, (today: string) => string> = {
-    daily: (t) => addDays(t, -14),
-    weekly: (t) => addDays(weekStart(t), -35),
-    monthly: (t) => {
-        const d = new Date(t + 'T00:00:00Z')
-        return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 5, 1)).toISOString().slice(0, 10)
-    },
-    yearly: (t) => `${Number(t.slice(0, 4)) - 5}-01-01`,
-}
 const BUCKET: Record<string, (d: string) => string> = {
     daily: (d) => d,
     weekly: weekStart,
@@ -551,39 +547,43 @@ const BUCKET: Record<string, (d: string) => string> = {
 // One view: the closing rate of each bucket, plus high and low over every daily rate in the span (at most 15 points).
 async function trendView(call: Call, code: string, range: string) {
     const L = await lookups(), id = L.itemId.get(code)
-    if (!id || !RANGE_START[range]) {
+    if (!id || !BUCKET[range]) {
         await logError(INTERNAL_SOURCE_ID, 'E400', new Error(`unknown trend item or range: ${code} / ${range}`), {
             call,
             step: 'trend view request',
         })
         return json({ v: 1, errors: [{ rate: 'all', code: 'E400' }] }, 400)
     }
-    const from = RANGE_START[range](istDay())
-    const { data, error } = await db.from(TABLE.rates).select('rate_date,inr_value').eq('item_id', id).gte(
+    // The table holds only a few dozen rows per item; the view is the last 10 buckets.
+    const { data, error } = await db.from(TABLE.rates).select('rate_date,inr_value').eq('item_id', id).order(
         'rate_date',
-        from,
-    ).order('rate_date')
+    )
     if (error) {
         await logError(INTERNAL_SOURCE_ID, 'E501', error, {
             call,
             step: 'read trend view',
             item: code,
             range,
-            from,
             dbError: dbDetails(error),
         })
         return json({ v: 1, errors: [{ rate: 'all', code: 'E501' }] }, 503)
     }
-    const buckets = new Map<string, { key: string; date: string; value: number }>()
-    let high: number | null = null, low: number | null = null
+    const all = new Map<string, { key: string; date: string; value: number }>()
     for (const r of data ?? []) {
+        const key = BUCKET[range](r.rate_date)
+        all.set(key, { key, date: r.rate_date, value: Number(r.inr_value) })
+    }
+    const points = [...all.values()].slice(-10)
+    const firstKey = points.length ? points[0].key : null
+    let high: number | null = null, low: number | null = null, from: string | null = null
+    for (const r of data ?? []) {
+        if (firstKey === null || BUCKET[range](r.rate_date) < firstKey) continue
         const value = Number(r.inr_value)
+        from = from ?? r.rate_date
         high = high === null ? value : Math.max(high, value)
         low = low === null ? value : Math.min(low, value)
-        const key = BUCKET[range](r.rate_date)
-        buckets.set(key, { key, date: r.rate_date, value })
     }
-    return json({ v: 1, item: code, range, unit: LEGACY_UNIT[code], from, points: [...buckets.values()], high, low })
+    return json({ v: 1, item: code, range, unit: LEGACY_UNIT[code], from, points, high, low })
 }
 
 // Legacy (app 1.0.6–1.0.8): one row per date with all six values.
